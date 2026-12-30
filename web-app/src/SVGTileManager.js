@@ -198,7 +198,9 @@ export class SVGTileManager {
                 return lat >= b.south && lat <= b.north && lng >= b.west && lng <= b.east;
             });
         }
-        if (this.existingTileIds && this.existingTileIds.size) {
+        // A loaded index is authoritative even when empty (a new, unbuilt tile
+        // set): nothing is covered. Null means no index loaded at all.
+        if (this.existingTileIds) {
             return this.existingTileIds.has(this.coordsToTileId(lat, lng));
         }
         return true;
@@ -304,22 +306,27 @@ export class SVGTileManager {
 
         const url = this.getTileUrl(tileId);
         const controller = new AbortController();
-        const promise = this.fetchTile(url, tileId, controller.signal);
+        // The shared promise never rejects: a failed tile resolves to null for
+        // EVERY caller. A second caller for an in-flight tile (the pre-gate
+        // warm-up and the real load overlap) used to get the raw rejection,
+        // which escaped loadTilesForArea and turned one missing tile into
+        // "Error loading map" instead of a counted failure.
+        const promise = this.fetchTile(url, tileId, controller.signal).then(
+            (svgContent) => {
+                this.cacheTree(key, svgContent);
+                this.activeRequests.delete(key);
+                return svgContent;
+            },
+            (error) => {
+                this.activeRequests.delete(key);
+                // Aborted requests (cancelled on pan) are expected, not errors.
+                if (error.name !== 'AbortError') {
+                    console.error(`Failed to load tile ${tileId}:`, error);
+                }
+                return null;
+            });
         this.activeRequests.set(key, { promise, controller });
-
-        try {
-            const svgContent = await promise;
-            this.cacheTree(key, svgContent);
-            this.activeRequests.delete(key);
-            return svgContent;
-        } catch (error) {
-            this.activeRequests.delete(key);
-            // Aborted requests (cancelled on pan) are expected, not errors.
-            if (error.name !== 'AbortError') {
-                console.error(`Failed to load tile ${tileId}:`, error);
-            }
-            return null;
-        }
+        return promise;
     }
 
     async fetchTile(url, tileId, signal) {
@@ -432,7 +439,10 @@ export class SVGTileManager {
         // Only request tiles that exist in the index — the rest are empty cells in
         // a sparse map. So any null result below is a GENUINE load failure, not an
         // absent tile, which lets the caller report failures honestly.
-        const wanted = (this.existingTileIds && this.existingTileIds.size)
+        // A loaded index is authoritative even when EMPTY (a new, unbuilt tile
+        // set): request nothing rather than every cell in view. Only a missing
+        // index (null) falls back to requesting everything.
+        const wanted = this.existingTileIds
             ? all.filter(tile => this.existingTileIds.has(tile.id))
             : all;
         // Centre-first: request the tiles nearest the view centre before the edges,
@@ -478,15 +488,17 @@ export class SVGTileManager {
         const base = this.bandBase(band) + 'tiles/';
         const ver = bi.tileVersion;
         for (const t of this.getTilesForBounds(bounds)) {
-            if (bi.existingTileIds && bi.existingTileIds.size && !bi.existingTileIds.has(t.id)) continue;
+            if (bi.existingTileIds && !bi.existingTileIds.has(t.id)) continue;
             const key = this.cacheKey(t.id, band);
             if (this.tileCache.has(key) || this.activeRequests.has(key)) continue;
             const url = base + t.id + '.svg' + (ver ? '?v=' + encodeURIComponent(ver) : '');
             const controller = new AbortController();
-            const promise = this.fetchTile(url, t.id, controller.signal);
+            // Never rejects (see loadTile): a real load that joins this
+            // prefetch gets null for a failed tile, not an exception.
+            const promise = this.fetchTile(url, t.id, controller.signal).then(
+                (c) => { if (c) this.cacheTree(key, c); this.activeRequests.delete(key); return c; },
+                () => { this.activeRequests.delete(key); return null; });
             this.activeRequests.set(key, { promise, controller });
-            promise.then(c => { if (c) this.cacheTree(key, c); this.activeRequests.delete(key); })
-                   .catch(() => this.activeRequests.delete(key));
         }
     }
 
