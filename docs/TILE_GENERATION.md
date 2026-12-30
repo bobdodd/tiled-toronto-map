@@ -168,8 +168,10 @@ are listed in `https://tiles.a11ybob.com/eras.json`:
 - The first era whose `from` to `to` range overlaps the requested date is used.
 - If no era matches, the date is malformed, or `eras.json` cannot be loaded,
   the viewer shows no map and says why. It never falls back to today's map.
-- `?tiles=` still wins over `date`, so a locally built era tile set is checked
-  with `?tiles=` as for any other region.
+- `eras.json` is read from beside the current tile base, so `?tiles=` moves
+  it too. A local development server that serves `tiles/toronto/` and
+  `tiles/eras.json` is used with `?tiles=/tiles/toronto/&date=1948`.
+  `?tiles=` alone still checks any single tile set, as before.
 - Search and descriptions (`/api/map-nearby`, `/api/map-search`) still use
   today's index; the viewer says so when a dated map is shown.
 

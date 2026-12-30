@@ -34,9 +34,14 @@ const TILE_BASE = TILES_OVERRIDE || DEFAULT_TILE_BASE;
 // `base` may be relative to ERAS_URL. The first era whose from..to range
 // overlaps the requested date wins. If none does, or the date is malformed,
 // the map shows nothing and says so: it never silently falls back to today's
-// map. An explicit `?tiles=` override wins over `date` (local validation of a
-// freshly built era tile set uses `?tiles=`).
-const ERAS_URL = new URL('../eras.json', DEFAULT_TILE_BASE).href;
+// map. ERAS_URL sits beside the current tile base, so with `?tiles=` the era
+// list comes from that host too: a local development server serving
+// tiles/toronto/ and tiles/eras.json is used with
+//   ?tiles=/tiles/toronto/&date=1948
+// and `?tiles=` alone still validates any single tile set, as before.
+const ERAS_URL = (typeof window === 'undefined')
+    ? new URL('../eras.json', DEFAULT_TILE_BASE).href
+    : new URL('../eras.json', new URL(TILE_BASE, window.location.href)).href;
 const MAP_DATE = (() => {
     if (typeof window === 'undefined') return null;
     const d = new URLSearchParams(window.location.search).get('date');
@@ -91,7 +96,7 @@ export class SVGTileManager {
     constructor() {
         this.currentBand = '';
         this.tileBase = TILE_BASE;     // replaced by the era's base when ?date= resolves
-        this.mapDate = TILES_OVERRIDE ? null : MAP_DATE;
+        this.mapDate = MAP_DATE;
         this.era = null;               // the resolved era, when ?date= matched one
         this.eraUnavailable = null;    // message, when ?date= matched none
         this._eraPromise = null;
