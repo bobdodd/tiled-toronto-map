@@ -2843,10 +2843,22 @@ body.results-active #map-tiles [role="img"]:not(.road):not(.has-result) * {
     fill: #cdb894; stroke: #4a4a4a; stroke-width: 2px; vector-effect: non-scaling-stroke;
 }
 
+/* Watercourses on era maps: blue at their traced channel width. The era build
+   stamps each burn's line with --m and --w (width in metres from the sheet)
+   and class era-water. Without this, the grey boundary rule above (meant to
+   outline water AREAS) turns stream LINES grey, and the dark theme's water
+   edge colour is too dim to read as water. At least 1.5 screen px wide. */
+#map-svg #map-tiles.era-map g.water polyline.era-water {
+    stroke: #3a7fb8; fill: none; vector-effect: none;
+    stroke-linecap: round; stroke-linejoin: round;
+    stroke-width: max(calc(var(--m) * var(--w, 2)), calc(var(--px) * 1.5));
+}
+
 @media (prefers-color-scheme: dark) {
     #map-svg #map-tiles.era-map .level-halo[data-level="transit"]   { stroke: #3a3732; }
     #map-svg #map-tiles.era-map .level-casing[data-level="transit"] { stroke: #8a735c; }
     #map-svg #map-tiles.era-map [data-level="transit"] .era-rail    { stroke: #dfe3e7; }
+    #map-svg #map-tiles.era-map g.water polyline.era-water          { stroke: #5aa9e6; }
     #map-svg #map-tiles.era-map g.railway-platform .level-area      { fill: #47433c; stroke: #c9cdd1; }
     #map-svg #map-tiles.era-map g.railway-turntable [fill]:not([fill="none"]) { fill: #2b2926; stroke: #dfe3e7; }
     #map-svg #map-tiles.era-map :is(g.building-train_station, g.building-goods_shed, g.building-signal_box) [fill]:not([fill="none"]) {
