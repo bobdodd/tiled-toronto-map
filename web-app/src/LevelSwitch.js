@@ -16,7 +16,7 @@
 // street level only if its toggle is off). It then asks the rotor to re-scope
 // keyboard navigation to whatever is now visible, and announces the change.
 export class LevelSwitch {
-    constructor({ announce, onChange } = {}) {
+    constructor({ announce, onChange, defaults } = {}) {
         this.announce = announce || (() => {});
         this.onChange = onChange || (() => {});
         this.tiles = document.getElementById('map-tiles');
@@ -28,6 +28,11 @@ export class LevelSwitch {
         };
         // Street on, overlays off — the same defaults the checkboxes carried.
         this.state = { surface: true, above: false, path: false, transit: false };
+        // A caller may change the starting state: a dated (historic) map starts
+        // with rail shown, because its railway is the point of the map.
+        for (const [plane, on] of Object.entries(defaults || {})) {
+            if (plane in this.state) this.state[plane] = !!on;
+        }
         for (const [plane, on] of Object.entries(this.state)) this.apply(plane, on, false);
     }
 

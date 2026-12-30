@@ -2784,3 +2784,70 @@ body.results-active #map-tiles [role="img"]:not(.road):not(.has-result) * {
 .settings-slider input[type="range"] {
     inline-size: 100%;
 }
+
+/* ---- Dated (historic) maps: railway detail ---------------------------------
+   Applies only when a ?date= era map is showing: app.js adds .era-map to
+   #map-tiles and sets --m (map units per metre at that latitude). Today's map
+   never gets the class, so none of this reaches it. Selectors start with
+   #map-svg so they outrank the general theming rules (whose :not() chains
+   carry high specificity) without needing !important.
+
+   Track at TRUE WIDTH, so parallel tracks in a station stay separate. The three
+   baked rail-transit layers are reused, widths in map units (vector-effect:
+   none) so they grow with zoom like the ground does:
+     .level-halo   -> sleepers, 2.6 m long (8 ft 6 in), 0.25 m wide, 0.75 m apart
+     .level-casing -> the two rails, 1.57 m over the outside of the rail heads
+     .level-line   -> ballast between the rails, 1.43 m (standard gauge)
+   Each rail is kept at least 1.5 screen px wide so it stays visible (--px is
+   one screen px in map units). Zoomed out, the pair never goes below 3 screen
+   px and the ballast closes up, so the track reads as one firm line. --m comes
+   from each rail line (the era build stamps it, as the map's scale across a
+   line depends on its direction), else from #map-tiles. */
+#map-svg #map-tiles.era-map :is(.level-halo, .level-casing)[data-level="transit"],
+#map-svg #map-tiles.era-map [data-level="transit"] .level-line {
+    vector-effect: none; stroke-linecap: butt; stroke-linejoin: round;
+}
+#map-svg #map-tiles.era-map .level-halo[data-level="transit"] {
+    stroke: #6b5644;
+    stroke-width: calc(var(--m) * 2.6);
+    stroke-dasharray: calc(var(--m) * 0.25) calc(var(--m) * 0.5);
+}
+#map-svg #map-tiles.era-map .level-casing[data-level="transit"] {
+    stroke: #2b2f33;
+    stroke-width: max(calc(var(--m) * 1.57), calc(var(--px) * 3));
+}
+#map-svg #map-tiles.era-map [data-level="transit"] .level-line {
+    stroke: #b9b0a1;
+    stroke-width: max(0px, min(calc(var(--m) * 1.43),
+        calc(max(calc(var(--m) * 1.57), calc(var(--px) * 3)) - var(--px) * 3)));
+}
+
+/* The rail hover corridor stays invisible. (A general boundary rule above
+   paints it grey because it does not exclude .road-hit; on an era map that
+   grey 24 px band would bury the track.) */
+#map-svg #map-tiles.era-map [data-level="transit"] .road-hit { stroke: transparent; }
+
+/* Platforms: dressed stone with a firm edge. */
+#map-svg #map-tiles.era-map g.railway-platform .level-area {
+    fill: #d6d0c3; fill-opacity: 1; stroke: #4a4a4a; stroke-width: 1.5px;
+}
+/* Turntables: the pit, with a dark rim. */
+#map-svg #map-tiles.era-map g.railway-turntable [fill]:not([fill="none"]) {
+    fill: #9b958a; stroke: #2b2f33; stroke-width: 2px; vector-effect: non-scaling-stroke;
+}
+/* Railway buildings (station building, goods shed, signal box): sandstone,
+   distinct from ordinary buildings. */
+#map-svg #map-tiles.era-map :is(g.building-train_station, g.building-goods_shed, g.building-signal_box) [fill]:not([fill="none"]) {
+    fill: #cdb894; stroke: #4a4a4a; stroke-width: 2px; vector-effect: non-scaling-stroke;
+}
+
+@media (prefers-color-scheme: dark) {
+    #map-svg #map-tiles.era-map .level-halo[data-level="transit"]   { stroke: #8a735c; }
+    #map-svg #map-tiles.era-map .level-casing[data-level="transit"] { stroke: #dfe3e7; }
+    #map-svg #map-tiles.era-map [data-level="transit"] .level-line  { stroke: #3a3732; }
+    #map-svg #map-tiles.era-map g.railway-platform .level-area      { fill: #47433c; stroke: #c9cdd1; }
+    #map-svg #map-tiles.era-map g.railway-turntable [fill]:not([fill="none"]) { fill: #2b2926; stroke: #dfe3e7; }
+    #map-svg #map-tiles.era-map :is(g.building-train_station, g.building-goods_shed, g.building-signal_box) [fill]:not([fill="none"]) {
+        fill: #5e5140; stroke: #b8aa94;
+    }
+}

@@ -215,6 +215,7 @@ export class MapRenderer {
             this.svg.style.setProperty('--label-size', (13 * f) + 'px');
             this.svg.style.setProperty('--pin-r', (12 * f) + 'px');     // 24px result pin
             this.svg.style.setProperty('--pin-fs', (14 * f) + 'px');    // pin number
+            this.svg.style.setProperty('--px', f + 'px');               // one screen px
         }
     }
 

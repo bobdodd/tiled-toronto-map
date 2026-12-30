@@ -143,6 +143,9 @@ class MapApplication {
         // the old Map Level accordion is retired.
         this.levelSwitch = new LevelSwitch({
             announce: (msg) => this.announceStatus(msg),
+            // A dated map (?date=) starts with rail shown; today's map is unchanged.
+            defaults: new URLSearchParams(window.location.search).get('date')
+                ? { transit: true } : {},
             onChange: () => {
                 if (this.accessibilityManager) this.accessibilityManager.updateTabOrder();
             },
@@ -2420,7 +2423,10 @@ class MapApplication {
             if (tm.mapDate && !this._eraAnnounced) {
                 this._eraAnnounced = true;
                 if (tm.eraUnavailable) { this.announceStatus(tm.eraUnavailable); return; }
-                if (tm.era) this.announceStatus(`Showing the historic map for ${tm.era.label || tm.era.id}. Search and descriptions still use today's map.`);
+                if (tm.era) {
+                    this.markEraMap();
+                    this.announceStatus(`Showing the historic map for ${tm.era.label || tm.era.id}. Search and descriptions still use today's map.`);
+                }
             }
             if (tm.eraUnavailable) return;
 
@@ -2677,6 +2683,21 @@ class MapApplication {
         if (this.mapRenderer && this.mapRenderer.rotation) {
             this.mapRenderer.applyLabelFlips();
         }
+    }
+
+    // Dated (historic) map: era-only styling keys off .era-map on #map-tiles
+    // (true-width track, platforms, turntables, railway buildings). --m is map
+    // units per metre. Tiles use 1000 units per 0.01 degree on BOTH axes, so a
+    // metre is longer east-west than north-south; era builds stamp each rail
+    // line with its own --m (measured across that line), and this geometric
+    // mean of the two axes is only the fallback for lines without one.
+    markEraMap() {
+        const tiles = document.querySelector('#map-tiles');
+        if (!tiles) return;
+        const lat = this.mapRenderer.center.lat * Math.PI / 180;
+        const perMetre = 1000 / (0.01 * 111320 * Math.sqrt(Math.cos(lat)));
+        tiles.style.setProperty('--m', perMetre.toFixed(3) + 'px');
+        tiles.classList.add('era-map');
     }
 
     latLngToPixel(lat, lng) {
