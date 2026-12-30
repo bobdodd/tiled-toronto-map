@@ -67,6 +67,18 @@ class TileBuilder:
         # SVG viewport size
         self.svg_size = 1000
 
+        # East-west scale k: x is multiplied by k so a metre is the same length
+        # on both axes (k = cos(latitude) makes the map conformal near the
+        # region's middle). 1 keeps the original 1000 units per 0.01 degree on
+        # both axes. Region key lngScale or --lng-scale; a number or "auto"
+        # (cos of the region's middle latitude). Written to tile-index.json as
+        # lng_scale so the viewer can match it.
+        ls = region.get("lngScale", 1)
+        if ls == "auto":
+            b = region["bounds"]
+            ls = math.cos(math.radians((b["north"] + b["south"]) / 2))
+        self.lng_scale = round(float(ls), 6)
+
         # Create directories
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.tiles_dir.mkdir(exist_ok=True)
@@ -772,12 +784,17 @@ class TileBuilder:
         lat_range = bounds['north'] - bounds['south']
         lng_range = bounds['east'] - bounds['west']
         
-        x = ((lng - bounds['west']) / lng_range) * self.svg_size
+        x = ((lng - bounds['west']) / lng_range) * self.svg_size * self.lng_scale
         y = ((bounds['north'] - lat) / lat_range) * self.svg_size  # Flip Y axis
         
         # Don't clamp coordinates - allow features to extend beyond tile bounds
         # This ensures partial features are rendered correctly
         return int(x), int(y)
+
+    def _svg_w(self):
+        """Tile width in SVG units: svg_size times the east-west scale."""
+        w = self.svg_size * self.lng_scale
+        return int(w) if w == int(w) else round(w, 3)
 
     def create_svg_element(self, tag, **attrs):
         """Create SVG element with attributes"""
@@ -798,9 +815,9 @@ class TileBuilder:
         # Create SVG root
         svg = self.create_svg_element(
             'svg',
-            viewBox=f"0 0 {self.svg_size} {self.svg_size}",
+            viewBox=f"0 0 {self._svg_w()} {self.svg_size}",
             xmlns="http://www.w3.org/2000/svg",
-            width=self.svg_size,
+            width=self._svg_w(),
             height=self.svg_size
         )
         
@@ -814,7 +831,7 @@ class TileBuilder:
         clipRect = self.create_svg_element(
             'rect',
             x=0, y=0,
-            width=self.svg_size,
+            width=self._svg_w(),
             height=self.svg_size
         )
         clipPath.append(clipRect)
@@ -2627,7 +2644,7 @@ class TileBuilder:
                 continue
             try:
                 mnx, mny, mxx, mxy = f['geometry'].bounds
-                extent_px = max(mxx - mnx, mxy - mny) * px_per_deg
+                extent_px = max((mxx - mnx) * self.lng_scale, mxy - mny) * px_per_deg
             except Exception:
                 extent_px = 0.0
             if extent_px > 0:
@@ -2723,6 +2740,7 @@ class TileBuilder:
             'bounds': self.bounds,
             'tile_size': self.tile_size,
             'svg_size': self.svg_size,
+            'lng_scale': self.lng_scale,
             'total_tiles': len(tiles),
             'tiles': []
         }
@@ -2888,6 +2906,9 @@ def main():
                         "(use with --bbox and --out; e.g. one slice of a chunked search build).")
     parser.add_argument("--bbox", help="Ad-hoc bounds as 'W,S,E,N' (used with --source).")
     parser.add_argument("--out", help="Ad-hoc output directory (used with --source).")
+    parser.add_argument("--lng-scale", help="East-west scale for the tiles: a number, or "
+                        "'auto' for cos(middle latitude), so a metre is the same length on "
+                        "both axes. Default: the region's lngScale, else 1 (unchanged).")
     parser.add_argument("--dem", action="store_true",
                         help="DEPRECATED and ignored. DEM street grades are always "
                              "computed now — they are part of the parse, not an "
@@ -2909,6 +2930,10 @@ def main():
     else:
         region = resolve_region(args.region)
 
+    if args.lng_scale:
+        region = dict(region, lngScale=args.lng_scale if args.lng_scale == "auto"
+                      else float(args.lng_scale))
+
     if args.check:
         b = region["bounds"]
         src = (PROJECT_ROOT / region["source"]) if region.get("source") else "(none)"
@@ -2917,6 +2942,7 @@ def main():
         print(f"Source:    {src}")
         print(f"Bounds:    N {b['north']}  S {b['south']}  E {b['east']}  W {b['west']}")
         print(f"Tile size: {region.get('tileSize', 0.01)}")
+        print(f"Lng scale: {region.get('lngScale', 1)}")
         return
 
     builder = TileBuilder(region)

@@ -114,6 +114,7 @@ export class SVGTileManager {
         this.maxCacheSize = 400;
         this.bandIndex = {};   // band -> {tileIndex, existingTileIds, tileVersion}
         this.tileSize = 0.01; // 0.01 degrees per tile (roughly 1km)
+        this.lngScale = 1;    // east-west scale from the index (lng_scale)
         this.loadedTiles = new Set();
         this.activeRequests = new Map();
     }
@@ -230,6 +231,8 @@ export class SVGTileManager {
             // cache for everyone — without it, the 24h max-age on stable
             // tile URLs hides updates.
             this.tileVersion = this.tileIndex.version || null;
+            // East-west scale of this tile set (1 when the index has none).
+            this.lngScale = Number(this.tileIndex.lng_scale) || 1;
             // The set of tile ids that actually exist, so empty cells in a sparse
             // map aren't mistaken for load failures.
             this.existingTileIds = tileIdSet(this.tileIndex.tiles);

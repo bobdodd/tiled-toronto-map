@@ -36,6 +36,11 @@ export class MapRenderer {
         
         // Track the current scale based on zoom
         this.currentScale = 1;
+
+        // East-west scale of the tile set (tile-index.json lng_scale). Tiles
+        // multiply x by it so a metre is the same length on both axes; 1 (the
+        // default) is the original 1000 units per 0.01 degree on both axes.
+        this.lngScale = 1;
         
         this.tileCache = new Map();
         this.loadedTiles = new Set();
@@ -143,6 +148,21 @@ export class MapRenderer {
         return { lat, lng };
     }
 
+    // Adopt a tile set's east-west scale. The viewBox is recentred on the same
+    // centre, since project() x changes with the scale.
+    setLngScale(k) {
+        k = Number(k) || 1;
+        if (k === this.lngScale) return;
+        this.lngScale = k;
+        const c = this.project(this.center.lat, this.center.lng);
+        this.viewBox.x = c.x - this.viewBox.width / 2;
+        this.viewBox.y = c.y - this.viewBox.height / 2;
+        if (this.isInitialized && this.svg) {
+            this.svg.setAttribute('viewBox',
+                `${this.viewBox.x} ${this.viewBox.y} ${this.viewBox.width} ${this.viewBox.height}`);
+        }
+    }
+
     project(lat, lng) {
         // Match the tile generation's simple linear projection
         // Tiles use 0.01 degrees = 1000 pixels
@@ -154,7 +174,7 @@ export class MapRenderer {
         // x = lng * (pixelsPerTile / degreesPerTile)
         // y = lat * (pixelsPerTile / degreesPerTile)
         // No inversion needed - tiles handle their own internal Y-axis flipping
-        const x = (lng / degreesPerTile) * pixelsPerTile;
+        const x = (lng / degreesPerTile) * pixelsPerTile * this.lngScale;
         // North-up: y DECREASES as latitude increases. This must match the
         // generator's coord_to_svg, which flips Y so each tile is north-up
         // internally (y = (north - lat)/range). The old `+lat` increased
@@ -323,7 +343,7 @@ export class MapRenderer {
             // At Toronto's latitude (43.6°), 1 degree ≈ 111km, so 0.01° ≈ 1.11km
             const metersPerDegree = 111000 * Math.cos(lat * Math.PI / 180);
             const metersPerTile = 0.01 * metersPerDegree; // 0.01 degrees per tile
-            const pixelsPerMeter = 1000 / metersPerTile; // 1000 pixels per tile
+            const pixelsPerMeter = 1000 * this.lngScale / metersPerTile; // 1000 pixels per tile (times the east-west scale)
             const radiusPixels = accuracy * pixelsPerMeter;
             
             const accuracyCircle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');

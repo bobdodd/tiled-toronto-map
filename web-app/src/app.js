@@ -858,7 +858,7 @@ class MapApplication {
             const pixelsPerDegree = 100000; // 0.01 degrees = 1000 pixels
             const scale = Math.pow(2, this.mapRenderer.zoom - 18);
             
-            const deltaLng = -dx / (pixelsPerDegree * scale);
+            const deltaLng = -dx / (pixelsPerDegree * scale * this.mapRenderer.lngScale);
             const deltaLat = dy / (pixelsPerDegree * scale);
             
             this.mapRenderer.setCenter(startLat + deltaLat, startLng + deltaLng);
@@ -922,7 +922,7 @@ class MapApplication {
             const pixelsPerDegree = 100000;
             const scale = Math.pow(2, this.mapRenderer.zoom - 18);
             
-            const deltaLng = -dx / (pixelsPerDegree * scale);
+            const deltaLng = -dx / (pixelsPerDegree * scale * this.mapRenderer.lngScale);
             const deltaLat = dy / (pixelsPerDegree * scale);
             
             this.mapRenderer.setCenter(startLat + deltaLat, startLng + deltaLng);
@@ -961,7 +961,7 @@ class MapApplication {
         // In the new coordinate system:
         // - 0.01 degrees = 1 tile = 1000 pixels at base zoom
         // - We want to pan by about 10% of the viewport
-        const viewportWidthDegrees = this.mapRenderer.viewBox.width / 100000; // pixels to degrees
+        const viewportWidthDegrees = this.mapRenderer.viewBox.width / (100000 * this.mapRenderer.lngScale); // pixels to degrees
         const viewportHeightDegrees = this.mapRenderer.viewBox.height / 100000;
         
         // Use the smaller dimension to ensure diagonal moves are at 45 degrees
@@ -1739,7 +1739,7 @@ class MapApplication {
         const minLat = Math.min(...lats), maxLat = Math.max(...lats);
         const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
         const rect = document.getElementById('map-container').getBoundingClientRect();
-        const wPx = (maxLng - minLng) * 100000, hPx = (maxLat - minLat) * 100000; // px at z18
+        const wPx = (maxLng - minLng) * 100000 * this.mapRenderer.lngScale, hPx = (maxLat - minLat) * 100000; // px at z18
         const factor = Math.max(wPx / Math.max(1, rect.width), hPx / Math.max(1, rect.height)) * 1.35;
         const zoom = factor > 1 ? 18 - Math.ceil(Math.log2(factor)) : 18;
         this.mapRenderer.setZoom(Math.min(18, Math.max(13, zoom)));
@@ -1797,7 +1797,7 @@ class MapApplication {
         const vb = this.mapRenderer.viewBox;
         const ux = vb.x + ((cx - r.left) / r.width) * vb.width;
         const uy = vb.y + ((cy - r.top) / r.height) * vb.height;
-        return { lat: -uy / 100000, lng: ux / 100000 };
+        return { lat: -uy / 100000, lng: ux / (100000 * this.mapRenderer.lngScale) };
     }
 
     // Keyboard/screen-reader context must ARRIVE too: the actual feature when
@@ -2381,6 +2381,7 @@ class MapApplication {
     // opportunistic; the real load at gate-start surfaces any error.
     async warmMapTiles() {
         try {
+            await this.applyLngScale();
             const bounds = this.getBoundsFromView();
             await this.svgTileManager.loadTilesForArea(bounds, this.mapRenderer.zoom);
         } catch { /* warm-up only */ }
@@ -2399,7 +2400,8 @@ class MapApplication {
         // panning), the stale one bows out instead of rendering/announcing.
         const gen = (this._loadGen = (this._loadGen || 0) + 1);
         try {
-            // Get current map bounds
+            // Get current map bounds (in the tile set's east-west scale)
+            await this.applyLngScale();
             const bounds = this.getBoundsFromView();
 
             // If the zoom has crossed an LOD band boundary, the old band's tiles
@@ -2513,7 +2515,7 @@ class MapApplication {
         const pixelsPerDegree = 1000 / degreesPerTile; // 100000 — must match MapRenderer.project()
 
         // Calculate how many degrees the viewport covers
-        const viewportWidthDegrees = width / pixelsPerDegree;
+        const viewportWidthDegrees = width / (pixelsPerDegree * this.mapRenderer.lngScale);
         const viewportHeightDegrees = height / pixelsPerDegree;
         
         // A11Y-TREE FIX (downtown TalkBack freeze, confirmed 2026-06-24): load ONLY
@@ -2687,17 +2689,26 @@ class MapApplication {
 
     // Dated (historic) map: era-only styling keys off .era-map on #map-tiles
     // (true-width track, platforms, turntables, railway buildings). --m is map
-    // units per metre. Tiles use 1000 units per 0.01 degree on BOTH axes, so a
-    // metre is longer east-west than north-south; era builds stamp each rail
-    // line with its own --m (measured across that line), and this geometric
-    // mean of the two axes is only the fallback for lines without one.
+    // units per metre: 1000 units per 0.01 degree north-south, and that times
+    // the tile set's east-west scale east-west. Era builds stamp each rail line
+    // with its own --m (measured across that line), and this geometric mean of
+    // the two axes is only the fallback for lines without one.
     markEraMap() {
         const tiles = document.querySelector('#map-tiles');
         if (!tiles) return;
         const lat = this.mapRenderer.center.lat * Math.PI / 180;
-        const perMetre = 1000 / (0.01 * 111320 * Math.sqrt(Math.cos(lat)));
+        const k = this.mapRenderer.lngScale;
+        const perMetre = 1000 / (0.01 * 111320) * Math.sqrt(k / Math.cos(lat));
         tiles.style.setProperty('--m', perMetre.toFixed(3) + 'px');
         tiles.classList.add('era-map');
+    }
+
+    // Load the tile index (cached after the first call) and give its
+    // east-west scale to the renderer before any bounds or tile positions are
+    // worked out from the view.
+    async applyLngScale() {
+        await this.svgTileManager.loadTileIndex();
+        this.mapRenderer.setLngScale(this.svgTileManager.lngScale);
     }
 
     latLngToPixel(lat, lng) {

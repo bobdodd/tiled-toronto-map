@@ -2792,34 +2792,36 @@ body.results-active #map-tiles [role="img"]:not(.road):not(.has-result) * {
    #map-svg so they outrank the general theming rules (whose :not() chains
    carry high specificity) without needing !important.
 
-   Track at TRUE WIDTH, so parallel tracks in a station stay separate. The three
-   baked rail-transit layers are reused, widths in map units (vector-effect:
-   none) so they grow with zoom like the ground does:
-     .level-halo   -> sleepers, 2.6 m long (8 ft 6 in), 0.25 m wide, 0.75 m apart
-     .level-casing -> the two rails, 1.57 m over the outside of the rail heads
-     .level-line   -> ballast between the rails, 1.43 m (standard gauge)
-   Each rail is kept at least 1.5 screen px wide so it stays visible (--px is
-   one screen px in map units). Zoomed out, the pair never goes below 3 screen
-   px and the ballast closes up, so the track reads as one firm line. --m comes
-   from each rail line (the era build stamps it, as the map's scale across a
-   line depends on its direction), else from #map-tiles. */
+   Track at TRUE WIDTH, so parallel tracks in a station stay separate. Widths
+   are in map units (vector-effect: none) so they grow with zoom like the
+   ground does. Bottom to top:
+     .level-halo   -> ballast bed, 3.2 m wide
+     .level-casing -> sleepers, 2.6 m long (8 ft 6 in), 0.25 m wide, 0.75 m apart
+     .era-rail     -> each rail as its own line, 70 mm head, 1435 mm gauge
+                      (era builds draw the two rails; the centre line,
+                      .level-line, is not painted)
+   All ballast and sleepers paint under all rails, so rails stay visible
+   through turnouts. Each rail is kept at least 1.5 screen px wide (--px is one
+   screen px in map units) and the ballast at least 4 px, so zoomed out the
+   track still reads as a firm line. --m comes from each rail line (the era
+   build stamps it), else from #map-tiles. */
 #map-svg #map-tiles.era-map :is(.level-halo, .level-casing)[data-level="transit"],
-#map-svg #map-tiles.era-map [data-level="transit"] .level-line {
-    vector-effect: none; stroke-linecap: butt; stroke-linejoin: round;
+#map-svg #map-tiles.era-map [data-level="transit"] :is(.level-line, .era-rail) {
+    vector-effect: none; stroke-linecap: butt; stroke-linejoin: round; fill: none;
 }
 #map-svg #map-tiles.era-map .level-halo[data-level="transit"] {
+    stroke: #c4bcae;
+    stroke-width: max(calc(var(--m) * 3.2), calc(var(--px) * 4));
+}
+#map-svg #map-tiles.era-map .level-casing[data-level="transit"] {
     stroke: #6b5644;
     stroke-width: calc(var(--m) * 2.6);
     stroke-dasharray: calc(var(--m) * 0.25) calc(var(--m) * 0.5);
 }
-#map-svg #map-tiles.era-map .level-casing[data-level="transit"] {
+#map-svg #map-tiles.era-map [data-level="transit"] .level-line { stroke: none; }
+#map-svg #map-tiles.era-map [data-level="transit"] .era-rail {
     stroke: #2b2f33;
-    stroke-width: max(calc(var(--m) * 1.57), calc(var(--px) * 3));
-}
-#map-svg #map-tiles.era-map [data-level="transit"] .level-line {
-    stroke: #b9b0a1;
-    stroke-width: max(0px, min(calc(var(--m) * 1.43),
-        calc(max(calc(var(--m) * 1.57), calc(var(--px) * 3)) - var(--px) * 3)));
+    stroke-width: max(calc(var(--m) * 0.07), calc(var(--px) * 1.5));
 }
 
 /* The rail hover corridor stays invisible. (A general boundary rule above
@@ -2842,9 +2844,9 @@ body.results-active #map-tiles [role="img"]:not(.road):not(.has-result) * {
 }
 
 @media (prefers-color-scheme: dark) {
-    #map-svg #map-tiles.era-map .level-halo[data-level="transit"]   { stroke: #8a735c; }
-    #map-svg #map-tiles.era-map .level-casing[data-level="transit"] { stroke: #dfe3e7; }
-    #map-svg #map-tiles.era-map [data-level="transit"] .level-line  { stroke: #3a3732; }
+    #map-svg #map-tiles.era-map .level-halo[data-level="transit"]   { stroke: #3a3732; }
+    #map-svg #map-tiles.era-map .level-casing[data-level="transit"] { stroke: #8a735c; }
+    #map-svg #map-tiles.era-map [data-level="transit"] .era-rail    { stroke: #dfe3e7; }
     #map-svg #map-tiles.era-map g.railway-platform .level-area      { fill: #47433c; stroke: #c9cdd1; }
     #map-svg #map-tiles.era-map g.railway-turntable [fill]:not([fill="none"]) { fill: #2b2926; stroke: #dfe3e7; }
     #map-svg #map-tiles.era-map :is(g.building-train_station, g.building-goods_shed, g.building-signal_box) [fill]:not([fill="none"]) {
