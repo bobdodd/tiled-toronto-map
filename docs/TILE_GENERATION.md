@@ -146,6 +146,33 @@ ssh <vps> 'cd /srv/tiles/toronto && chmod 644 tile-index.json lod*/tile-index.js
 Sanity check: the combined root `total_tiles` should equal the sum of every
 region's own root tile count (e.g. 6344 + 2977 + 100 + 1702 = 11123).
 
+## Dated maps (`?date=`)
+
+The viewer takes an optional `?date=YYYY`, `?date=YYYY-MM` or `?date=YYYY-MM-DD`
+to show a historic tile set. Without `date` the viewer is unchanged: it makes no
+extra request and uses the live base above.
+
+Each dated tile set ("era") is published as its own base, separate from
+`toronto/`, with its own `tile-index.json` and LOD bands, for example
+`/srv/tiles/era/1948/` served at `https://tiles.a11ybob.com/era/1948/`. The eras
+are listed in `https://tiles.a11ybob.com/eras.json`:
+
+```json
+{ "eras": [
+  { "id": "1948", "label": "early summer 1948",
+    "from": "1948-01-01", "to": "1948-08-10", "base": "era/1948/" }
+] }
+```
+
+- `base` may be relative to `eras.json`.
+- The first era whose `from` to `to` range overlaps the requested date is used.
+- If no era matches, the date is malformed, or `eras.json` cannot be loaded,
+  the viewer shows no map and says why. It never falls back to today's map.
+- `?tiles=` still wins over `date`, so a locally built era tile set is checked
+  with `?tiles=` as for any other region.
+- Search and descriptions (`/api/map-nearby`, `/api/map-search`) still use
+  today's index; the viewer says so when a dated map is shown.
+
 ## Search index (OpenSearch)
 
 **Source of truth: `/home/ubuntu/map-data/` on the VPS holds one NDJSON per

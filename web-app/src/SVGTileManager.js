@@ -16,12 +16,46 @@
 // served by a static server rooted at web-app/ (see the local-tiles symlink).
 // The default is unchanged for production deployments.
 const DEFAULT_TILE_BASE = 'https://tiles.a11ybob.com/toronto/';
-const TILE_BASE = (() => {
-    if (typeof window === 'undefined') return DEFAULT_TILE_BASE;
+const TILES_OVERRIDE = (() => {
+    if (typeof window === 'undefined') return null;
     const override = new URLSearchParams(window.location.search).get('tiles');
-    if (!override) return DEFAULT_TILE_BASE;
+    if (!override) return null;
     return override.endsWith('/') ? override : override + '/';
 })();
+const TILE_BASE = TILES_OVERRIDE || DEFAULT_TILE_BASE;
+
+// Optional map date: `?date=YYYY`, `?date=YYYY-MM` or `?date=YYYY-MM-DD` asks
+// for a historic tile set instead of today's map. With no `date` nothing here
+// runs: no extra fetch, and the tile base stays TILE_BASE, so the live map is
+// unaffected. Each dated tile set ("era") is a separate base on the tile host,
+// listed in ERAS_URL as
+//   { "eras": [ { "id", "label", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD",
+//                 "base" } ] }
+// `base` may be relative to ERAS_URL. The first era whose from..to range
+// overlaps the requested date wins. If none does, or the date is malformed,
+// the map shows nothing and says so: it never silently falls back to today's
+// map. An explicit `?tiles=` override wins over `date` (local validation of a
+// freshly built era tile set uses `?tiles=`).
+const ERAS_URL = new URL('../eras.json', DEFAULT_TILE_BASE).href;
+const MAP_DATE = (() => {
+    if (typeof window === 'undefined') return null;
+    const d = new URLSearchParams(window.location.search).get('date');
+    return d ? d.trim() : null;
+})();
+
+// '1948' -> ['1948-01-01', '1948-12-31']; '1948-06' -> whole month; a full
+// date -> that day. Null if malformed.
+function dateSpan(text) {
+    const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(text || '');
+    if (!m) return null;
+    const [, y, mo, d] = m;
+    if (d) return [`${y}-${mo}-${d}`, `${y}-${mo}-${d}`];
+    if (mo) {
+        const last = new Date(Date.UTC(Number(y), Number(mo), 0)).getUTCDate();
+        return [`${y}-${mo}-01`, `${y}-${mo}-${String(last).padStart(2, '0')}`];
+    }
+    return [`${y}-01-01`, `${y}-12-31`];
+}
 
 // Level-of-detail bands. Each is a self-contained tile set under TILE_BASE: the
 // full set at the root, the coarser ones under /lodNN/. A band is served at any
@@ -56,6 +90,11 @@ const LOD_BANDS = [
 export class SVGTileManager {
     constructor() {
         this.currentBand = '';
+        this.tileBase = TILE_BASE;     // replaced by the era's base when ?date= resolves
+        this.mapDate = TILES_OVERRIDE ? null : MAP_DATE;
+        this.era = null;               // the resolved era, when ?date= matched one
+        this.eraUnavailable = null;    // message, when ?date= matched none
+        this._eraPromise = null;
         this.tileBaseUrl = TILE_BASE + 'tiles/';
         this.indexUrl = TILE_BASE + 'tile-index.json';
         this.tileIndex = null;
@@ -85,7 +124,40 @@ export class SVGTileManager {
     }
 
     bandBase(band) {
-        return band ? TILE_BASE + band + '/' : TILE_BASE;
+        return band ? this.tileBase + band + '/' : this.tileBase;
+    }
+
+    // Resolve ?date= to an era tile set, once. A no-op without ?date=.
+    resolveEra() {
+        if (!this.mapDate) return Promise.resolve();
+        if (!this._eraPromise) this._eraPromise = this._resolveEra();
+        return this._eraPromise;
+    }
+
+    async _resolveEra() {
+        const span = dateSpan(this.mapDate);
+        if (!span) {
+            this.eraUnavailable = `The map date "${this.mapDate}" is not recognised. Use a year, such as 1948.`;
+            return;
+        }
+        try {
+            const r = await fetch(ERAS_URL);
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+            const list = (await r.json()).eras || [];
+            const era = list.find((e) => e && e.base && e.from <= span[1] && e.to >= span[0]);
+            if (era) {
+                this.era = era;
+                this.tileBase = new URL(era.base.endsWith('/') ? era.base : era.base + '/', ERAS_URL).href;
+                const base = this.bandBase(this.currentBand);
+                this.tileBaseUrl = base + 'tiles/';
+                this.indexUrl = base + 'tile-index.json';
+                return;
+            }
+            this.eraUnavailable = `No historic map is available for ${this.mapDate}.`;
+        } catch (error) {
+            console.error('Failed to load the list of dated maps:', error);
+            this.eraUnavailable = `Historic maps could not be loaded, so no map is shown for ${this.mapDate}.`;
+        }
     }
 
     // Switch the active band: point at its tile dir + index. The tile cache is
@@ -113,6 +185,7 @@ export class SVGTileManager {
     // if an older index has no `regions` field, and to "assume covered" if we have no
     // coverage info at all (never cry wolf on missing data).
     isInCoverage(lat, lng) {
+        if (this.eraUnavailable) return false; // ?date= gave no map anywhere
         const regions = this.regions;
         if (regions && regions.length) {
             return regions.some((r) => {
@@ -128,6 +201,13 @@ export class SVGTileManager {
 
     async loadTileIndex() {
         if (this.tileIndex) return this.tileIndex;
+        await this.resolveEra();
+        if (this.eraUnavailable) {
+            // No era for ?date=: show nothing rather than today's map.
+            this.tileIndex = { tiles: [], bounds: null };
+            this.existingTileIds = new Set();
+            return this.tileIndex;
+        }
         
         try {
             // NO cache-buster (the old ?t=Date.now() forced a full re-download
@@ -375,6 +455,8 @@ export class SVGTileManager {
     // in flight, and tiles that don't exist in that band's index.
     async prefetchArea(bounds, band) {
         if (band == null) return;
+        await this.resolveEra();
+        if (this.eraUnavailable) return;
         let bi = this.bandIndex[band];
         if (!bi) {
             try {

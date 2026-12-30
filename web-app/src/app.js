@@ -2415,6 +2415,15 @@ class MapApplication {
 
             if (gen !== this._loadGen) return; // superseded by a newer load
 
+            // Dated map (?date=): say once which map is shown, or that none is.
+            const tm = this.svgTileManager;
+            if (tm.mapDate && !this._eraAnnounced) {
+                this._eraAnnounced = true;
+                if (tm.eraUnavailable) { this.announceStatus(tm.eraUnavailable); return; }
+                if (tm.era) this.announceStatus(`Showing the historic map for ${tm.era.label || tm.era.id}. Search and descriptions still use today's map.`);
+            }
+            if (tm.eraUnavailable) return;
+
             if (!tiles || tiles.length === 0) {
                 this.announceStatus(stats && stats.failed > 0
                     ? `Map data could not be loaded — ${stats.failed} tile${stats.failed === 1 ? '' : 's'} failed.`
