@@ -2854,6 +2854,16 @@ body.results-active #map-tiles [role="img"]:not(.road):not(.has-result) * {
     stroke-width: max(calc(var(--m) * var(--w, 2)), calc(var(--px) * 1.5));
 }
 
+/* Double-line watercourses on era maps are areas filled bank to bank
+   (natural=water traced from the sheet), so they are polygons in g.water,
+   or paths (class era-water-area) where an island is cut out of the area.
+   The light fill is today's water colour; the dark theme's own water fill is
+   too close to the map background to read as water, so era maps use a
+   clearer blue. The bank keeps the grey boundary of the contrast rule. */
+@media (prefers-color-scheme: dark) {
+    #map-svg #map-tiles.era-map g.water :is(polygon, path.era-water-area)[fill]:not([fill="none"]) { fill: #2c6488; }
+}
+
 /* Earthworks on era maps, drawn as the OS sheet draws them: the top of the
    slope as a thin line and a tapered hachure (class era-hachure, a thin
    wedge) every 1.8 m across the slope, thick end at the top. Banks whose
