@@ -2854,11 +2854,29 @@ body.results-active #map-tiles [role="img"]:not(.road):not(.has-result) * {
     stroke-width: max(calc(var(--m) * var(--w, 2)), calc(var(--px) * 1.5));
 }
 
+/* Earthworks on era maps, drawn as the OS sheet draws them: the top of the
+   slope as a thin line and a tapered hachure (class era-hachure, a thin
+   wedge) every 1.8 m across the slope, thick end at the top. Banks whose
+   direction the sheet does not show get even strokes (era-hachure-even).
+   The era build adds these to man_made=embankment lines that carry
+   os:earthwork, so today's map never has them. */
+#map-svg #map-tiles.era-map g.man_made polyline.era-slope-top {
+    stroke: #7a5c3e; fill: none; vector-effect: none; stroke-linecap: round;
+    stroke-width: max(calc(var(--m) * 0.25), calc(var(--px) * 1));
+}
+#map-svg #map-tiles.era-map g.man_made polygon.era-hachure { fill: #7a5c3e; stroke: none; }
+#map-svg #map-tiles.era-map g.man_made polyline.era-hachure-even {
+    stroke: #7a5c3e; fill: none; vector-effect: none;
+    stroke-width: max(calc(var(--m) * 0.2), calc(var(--px) * 1));
+}
+
 @media (prefers-color-scheme: dark) {
     #map-svg #map-tiles.era-map .level-halo[data-level="transit"]   { stroke: #3a3732; }
     #map-svg #map-tiles.era-map .level-casing[data-level="transit"] { stroke: #8a735c; }
     #map-svg #map-tiles.era-map [data-level="transit"] .era-rail    { stroke: #dfe3e7; }
     #map-svg #map-tiles.era-map g.water polyline.era-water          { stroke: #5aa9e6; }
+    #map-svg #map-tiles.era-map g.man_made :is(polyline.era-slope-top, polyline.era-hachure-even) { stroke: #d9b48a; }
+    #map-svg #map-tiles.era-map g.man_made polygon.era-hachure      { fill: #d9b48a; }
     #map-svg #map-tiles.era-map g.railway-platform .level-area      { fill: #47433c; stroke: #c9cdd1; }
     #map-svg #map-tiles.era-map g.railway-turntable [fill]:not([fill="none"]) { fill: #2b2926; stroke: #dfe3e7; }
     #map-svg #map-tiles.era-map :is(g.building-train_station, g.building-goods_shed, g.building-signal_box) [fill]:not([fill="none"]) {
