@@ -2843,6 +2843,28 @@ body.results-active #map-tiles [role="img"]:not(.road):not(.has-result) * {
     fill: #cdb894; stroke: #4a4a4a; stroke-width: 2px; vector-effect: non-scaling-stroke;
 }
 
+/* Stations on era maps, marked as the OS marks a station open to passengers:
+   a red dot on the line. It shows only zoomed out (zoom 18 and below), where
+   the platform and station buildings are too small to find; closer in, the
+   traced platform and buildings mark the station and the dot would cover
+   them. --px is one screen px in map units (2^(18-zoom)), so the radius is
+   the usual --dot-r while --px is above 0.7 and 0 once it falls below
+   (zoom 19 and in). The transparent touch ring of the general marker rule is
+   kept. Light #c8102e is 4.5:1 on the light map ground, dark #ff5a5f 5.8:1 on
+   the dark ground. */
+#map-svg #map-tiles.era-map g.transit-station > circle {
+    r: clamp(0px, calc((var(--px, 1px) - 0.7px) * 1000), var(--dot-r, 5px));
+    fill: #c8102e;
+}
+/* Dismantled railways and tramways (railway=abandoned: rails lifted, the
+   strip still on the ground), drawn as the OS draws them: a dashed black
+   line. At least 1.5 screen px wide, dashes at least 8 px with 5 px gaps. */
+#map-svg #map-tiles.era-map g.railway-abandoned polyline {
+    stroke: #2b2f33; fill: none; vector-effect: none; stroke-linecap: butt;
+    stroke-width: max(calc(var(--m) * 0.5), calc(var(--px) * 1.5));
+    stroke-dasharray: max(calc(var(--m) * 4), calc(var(--px) * 8)) max(calc(var(--m) * 2.5), calc(var(--px) * 5));
+}
+
 /* Watercourses on era maps: blue at their traced channel width. The era build
    stamps each burn's line with --m and --w (width in metres from the sheet)
    and class era-water. Without this, the grey boundary rule above (meant to
@@ -2888,6 +2910,8 @@ body.results-active #map-tiles [role="img"]:not(.road):not(.has-result) * {
     #map-svg #map-tiles.era-map g.man_made :is(polyline.era-slope-top, polyline.era-hachure-even) { stroke: #d9b48a; }
     #map-svg #map-tiles.era-map g.man_made polygon.era-hachure      { fill: #d9b48a; }
     #map-svg #map-tiles.era-map g.railway-platform .level-area      { fill: #47433c; stroke: #c9cdd1; }
+    #map-svg #map-tiles.era-map g.transit-station > circle          { fill: #ff5a5f; }
+    #map-svg #map-tiles.era-map g.railway-abandoned polyline        { stroke: #dfe3e7; }
     #map-svg #map-tiles.era-map g.railway-turntable [fill]:not([fill="none"]) { fill: #2b2926; stroke: #dfe3e7; }
     #map-svg #map-tiles.era-map :is(g.building-train_station, g.building-goods_shed, g.building-signal_box) [fill]:not([fill="none"]) {
         fill: #5e5140; stroke: #b8aa94;
